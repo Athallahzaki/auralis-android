@@ -1,4 +1,4 @@
-package com.ytm.app
+package me.auralis.client
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

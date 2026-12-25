@@ -1,4 +1,4 @@
-package com.ytm.app.ui
+package me.auralis.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,9 +38,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ytm.app.App
-import com.ytm.app.MainViewModel
-import com.ytm.app.PlayerController
+import me.auralis.client.App
+import me.auralis.client.MainViewModel
+import me.auralis.client.PlayerController
 
 private fun mmss(sec: Int) = "%d:%02d".format(sec / 60, sec % 60)
 
@@ -122,7 +122,7 @@ private fun SaveQueueDialog(onDismiss: () -> Unit, onSave: (String, Boolean) -> 
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { TextButton(onClick = { if (name.isNotBlank()) onSave(name.trim(), false) }, enabled = name.isNotBlank()) { Text("Save in app") } },
+        confirmButton = { TextButton(onClick = { if (name.isNotBlank()) onSave(name.trim(), false) }, enabled = name.isNotBlank()) { Text("Save in client") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

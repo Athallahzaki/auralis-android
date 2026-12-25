@@ -1,4 +1,4 @@
-package com.ytm.app
+package me.auralis.client
 
 import android.content.ComponentName
 import android.content.Context

@@ -1,4 +1,4 @@
-package com.ytm.app
+package me.auralis.client
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel

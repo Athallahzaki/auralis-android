@@ -1,4 +1,4 @@
-package com.ytm.app
+package me.auralis.client
 
 import android.content.Context
 import android.util.Log
@@ -15,7 +15,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-/** Offline library: Opus files in the app-private files dir (not accessible to other apps). */
+/** Offline library: Opus files in the client-private files dir (not accessible to other apps). */
 class Downloads(ctx: Context, private val api: Api) {
     private val dir = File(ctx.filesDir, "downloads").apply { mkdirs() }
     private val indexFile = File(dir, "index.json")

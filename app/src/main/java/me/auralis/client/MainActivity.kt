@@ -1,4 +1,4 @@
-package com.ytm.app
+package me.auralis.client
 
 import android.Manifest
 import android.net.Uri
@@ -35,18 +35,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.ytm.app.ui.CollectionScreen
-import com.ytm.app.ui.HomeScreen
-import com.ytm.app.ui.LibraryScreen
-import com.ytm.app.ui.MiniPlayer
-import com.ytm.app.ui.NowPlayingScreen
-import com.ytm.app.ui.PairLoginScreen
-import com.ytm.app.ui.PasteLoginScreen
-import com.ytm.app.ui.QueueScreen
-import com.ytm.app.ui.SearchScreen
-import com.ytm.app.ui.SetupScreen
-import com.ytm.app.ui.WebLoginScreen
-import com.ytm.app.ui.YtmTheme
+import me.auralis.client.ui.CollectionScreen
+import me.auralis.client.ui.HomeScreen
+import me.auralis.client.ui.LibraryScreen
+import me.auralis.client.ui.MiniPlayer
+import me.auralis.client.ui.NowPlayingScreen
+import me.auralis.client.ui.PairLoginScreen
+import me.auralis.client.ui.PasteLoginScreen
+import me.auralis.client.ui.QueueScreen
+import me.auralis.client.ui.SearchScreen
+import me.auralis.client.ui.SetupScreen
+import me.auralis.client.ui.WebLoginScreen
+import me.auralis.client.ui.YtmTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

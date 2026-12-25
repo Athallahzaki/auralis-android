@@ -1,4 +1,4 @@
-package com.ytm.app.ui
+package me.auralis.client.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme

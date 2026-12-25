@@ -4,10 +4,10 @@ plugins {
 }
 
 android {
-    namespace = "com.ytm.app"
+    namespace = "me.auralis.client"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.ytm.app"
+        applicationId = "me.auralis.client"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

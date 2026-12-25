@@ -1,4 +1,4 @@
-package com.ytm.app.ui
+package me.auralis.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,11 +51,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import com.ytm.app.App
-import com.ytm.app.Item
-import com.ytm.app.MainViewModel
-import com.ytm.app.Section
-import com.ytm.app.UiState
+import me.auralis.client.App
+import me.auralis.client.Item
+import me.auralis.client.MainViewModel
+import me.auralis.client.Section
+import me.auralis.client.UiState
 
 @Composable
 fun Thumb(url: String?, size: Dp, round: Boolean = false, modifier: Modifier = Modifier) {

@@ -1,4 +1,4 @@
-package com.ytm.app.ui
+package me.auralis.client.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,9 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
-import com.ytm.app.App
-import com.ytm.app.MainViewModel
-import com.ytm.app.PlayerController
+import me.auralis.client.App
+import me.auralis.client.MainViewModel
+import me.auralis.client.PlayerController
 import kotlinx.coroutines.delay
 
 private fun fmt(ms: Long): String {

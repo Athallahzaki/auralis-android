@@ -1,4 +1,4 @@
-package com.ytm.app.ui
+package me.auralis.client.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,9 +49,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ytm.app.App
-import com.ytm.app.Item
-import com.ytm.app.MainViewModel
+import me.auralis.client.App
+import me.auralis.client.Item
+import me.auralis.client.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

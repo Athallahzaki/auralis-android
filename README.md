@@ -1,9 +1,9 @@
-# YT Music Self-Hosted: Android client
+# Auralis: Android client
 
 Kotlin + Jetpack Compose (Material 3 / Material You) + Media3.
 
 ## Build
-1. Install Android Studio (Koala or newer, JDK 17). Open this folder (`ytm-android`).
+1. Install Android Studio (Koala or newer, JDK 17). Open this folder (`auralis-android`).
 2. Let Gradle sync (Studio downloads Gradle 8.9 from `gradle-wrapper.properties`).
 3. Run on a device/emulator (Android 8.0+).
 
