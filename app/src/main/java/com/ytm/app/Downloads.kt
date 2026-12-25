@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /** Offline library: Opus files in the app-private files dir (not accessible to other apps). */
 class Downloads(ctx: Context, private val api: Api) {
@@ -44,17 +45,29 @@ class Downloads(ctx: Context, private val api: Api) {
             arr.put(JSONObject().put("id", it.id).put("title", it.title)
                 .put("subtitle", it.artist).put("thumb", it.thumb ?: "").put("duration", it.duration))
         }
-        indexFile.writeText(arr.toString())
+        val tmp = File(dir, "index.json.tmp")
+        tmp.writeText(arr.toString())
+        if (!tmp.renameTo(indexFile)) {
+            indexFile.writeText(arr.toString())
+            tmp.delete()
+        }
     }
 
     fun download(item: Item) {
-        if (item.type != "song" || file(item.id) != null || item.id in _active.value) return
-        _active.value = _active.value + item.id
+        if (item.type != "song") return
+        synchronized(lock) {
+            if (file(item.id) != null || item.id in _active.value) return
+            _active.value = _active.value + item.id
+        }
         scope.launch {
             val part = File(dir, "${item.id}.part")
+            val dest = File(dir, "${item.id}.opus")
             try {
                 gate.withPermit { api.downloadTo(item.id, part) }
-                part.renameTo(File(dir, "${item.id}.opus"))
+                if (dest.exists()) dest.delete()
+                if (!part.renameTo(dest)) {
+                    throw IOException("Failed to rename ${part.name} to ${dest.name}")
+                }
                 synchronized(lock) {
                     val list = _items.value.filter { it.id != item.id } + item
                     save(list); _items.value = list
@@ -63,7 +76,9 @@ class Downloads(ctx: Context, private val api: Api) {
                 Log.w("Downloads", "download failed for ${item.id}", e)
                 part.delete()
             } finally {
-                _active.value = _active.value - item.id
+                synchronized(lock) {
+                    _active.value = _active.value - item.id
+                }
             }
         }
     }

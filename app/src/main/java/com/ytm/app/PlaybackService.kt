@@ -20,7 +20,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val app = application as App
-        val dataSources = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(app.api.client))
+        val dataSources = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(app.api.streamClient))
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
             .setAudioAttributes(

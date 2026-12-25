@@ -3,6 +3,7 @@ package com.ytm.app
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 
 data class PlayerUi(
     val item: Item? = null,
+    val nextItem: Item? = null,
     val isPlaying: Boolean = false,
     val shuffle: Boolean = false,
     val repeat: Int = Player.REPEAT_MODE_OFF,
@@ -41,8 +43,13 @@ class PlayerController(
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui
 
+    private var activeMediaId: String? = null
+    private var activeDurationMs: Long = 0L
+
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            activeMediaId = mediaItem?.mediaId
+            activeDurationMs = mediaItem?.mediaMetadata?.durationMs ?: 0L
             sync()
             prefetchNext()
             mediaItem?.toItem()?.let { item -> scope.launch { runCatching { api.addHistory(item) } } }
@@ -61,7 +68,8 @@ class PlayerController(
         // A listen counts when a track ends on its own or is skipped after ~80%.
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             val old = oldPosition.mediaItem ?: return
-            val dur = old.mediaMetadata.durationMs ?: 0L
+            val dur = old.mediaMetadata.durationMs?.takeIf { it > 0 }
+                ?: if (old.mediaId == activeMediaId) activeDurationMs else 0L
             val finished = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION ||
                 (reason == Player.DISCONTINUITY_REASON_SKIP && dur > 0 && oldPosition.positionMs >= dur * 8 / 10)
             if (finished) markPlayed(old.mediaId)
@@ -72,7 +80,12 @@ class PlayerController(
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
         val future = MediaController.Builder(ctx, token).buildAsync()
         future.addListener({
-            val c = future.get()
+            val c = try {
+                future.get()
+            } catch (e: Exception) {
+                Log.e("PlayerController", "Failed to connect to PlaybackService", e)
+                return@addListener
+            }
             controller = c
             c.addListener(listener)
             sync()
@@ -116,9 +129,20 @@ class PlayerController(
 
     private fun sync() {
         val c = controller ?: return
+        val cur = c.currentMediaItem
+        if (cur != null) {
+            if (cur.mediaId != activeMediaId) {
+                activeMediaId = cur.mediaId
+                activeDurationMs = cur.mediaMetadata.durationMs ?: 0L
+            }
+            if (c.duration > 0) activeDurationMs = c.duration
+        }
         val n = c.mediaItemCount
+        val ni = c.nextMediaItemIndex
+        val next = if (ni != C.INDEX_UNSET && ni in 0 until n) c.getMediaItemAt(ni).toItem() else null
         _ui.value = PlayerUi(
-            item = c.currentMediaItem?.toItem(),
+            item = cur?.toItem(),
+            nextItem = next,
             isPlaying = c.isPlaying,
             shuffle = c.shuffleModeEnabled,
             repeat = c.repeatMode,
@@ -183,7 +207,14 @@ class PlayerController(
         }
     }
 
+    fun stopAndClear() = withController {
+        it.stop()
+        it.clearMediaItems()
+    }
+
     fun position(): Long = controller?.currentPosition ?: 0L
     /** 0 while the player hasn't read the length yet; callers fall back to Item.duration. */
-    fun duration(): Long = controller?.duration?.takeIf { it > 0 } ?: 0L
+    fun duration(): Long = controller?.duration?.takeIf { it > 0 }?.also {
+        if (controller?.currentMediaItem?.mediaId == activeMediaId) activeDurationMs = it
+    } ?: 0L
 }

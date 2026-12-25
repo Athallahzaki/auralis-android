@@ -88,6 +88,7 @@ fun NowPlayingScreen(vm: MainViewModel, onBack: () -> Unit, onQueue: () -> Unit)
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(ui.item?.id) { dragging = null }
     LaunchedEffect(Unit) {
         while (true) {
             position = player.position(); duration = player.duration()
@@ -125,12 +126,13 @@ fun NowPlayingScreen(vm: MainViewModel, onBack: () -> Unit, onQueue: () -> Unit)
         Spacer(Modifier.height(16.dp))
 
         val seekable = duration > 0
+        val maxDur = if (seekable) duration.toFloat() else 1f
         val shownDur = if (seekable) duration else item.duration * 1000L
         Slider(
-            value = dragging ?: position.toFloat().coerceAtMost(if (seekable) duration.toFloat() else 1f),
+            value = (dragging ?: position.toFloat()).coerceIn(0f, maxDur),
             onValueChange = { dragging = it },
             onValueChangeFinished = { dragging?.let { player.seekTo(it.toLong()) }; dragging = null },
-            valueRange = 0f..(if (seekable) duration.toFloat() else 1f),
+            valueRange = 0f..maxDur,
             enabled = seekable
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -154,7 +156,7 @@ fun NowPlayingScreen(vm: MainViewModel, onBack: () -> Unit, onQueue: () -> Unit)
             }
         }
         Spacer(Modifier.height(16.dp))
-        val next = ui.queue.getOrNull(ui.index + 1)
+        val next = ui.nextItem
         Surface(
             tonalElevation = 3.dp, shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().clickable(onClick = onQueue)

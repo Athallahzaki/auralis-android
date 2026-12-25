@@ -2,18 +2,31 @@ package com.ytm.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /** Server address and API token, stored encrypted on-device. */
 class Prefs(context: Context) {
-    private val sp: SharedPreferences = run {
-        val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            context, "secure_prefs", key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+    private val sp: SharedPreferences = createEncryptedPrefs(context)
+
+    private fun createEncryptedPrefs(context: Context): SharedPreferences {
+        fun open(): SharedPreferences {
+            val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            return EncryptedSharedPreferences.create(
+                context, "secure_prefs", key,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }
+        return try {
+            open()
+        } catch (e: Exception) {
+            // Recover from invalidated Android Keystore keys instead of crash-looping on startup.
+            Log.w("Prefs", "EncryptedSharedPreferences corrupted; resetting", e)
+            context.deleteSharedPreferences("secure_prefs")
+            open()
+        }
     }
 
     var serverUrl: String

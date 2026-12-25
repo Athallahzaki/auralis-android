@@ -33,6 +33,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pair = MutableStateFlow(PairUi())
     val pair: StateFlow<PairUi> = _pair
     private var pairJob: Job? = null
+    private val loadJobs = mutableMapOf<Any, Job>()
 
     private val _home = MutableStateFlow(UiState<List<Section>>())
     val home: StateFlow<UiState<List<Section>>> = _home
@@ -60,7 +61,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun <T> load(flow: MutableStateFlow<UiState<T>>, keepOld: Boolean = true, block: suspend () -> T) {
-        viewModelScope.launch {
+        loadJobs[flow]?.cancel()
+        loadJobs[flow] = viewModelScope.launch {
             val old = if (keepOld) flow.value.data else null
             flow.value = UiState(loading = true, data = old)
             flow.value = try {
@@ -116,6 +118,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMode(m: String) {
         if (m == _mode.value) return
+        listOf(_home, _search, _library).forEach { loadJobs.remove(it)?.cancel() }
         prefs.mode = m
         _mode.value = m
         _home.value = UiState(); _search.value = UiState(); _library.value = UiState()
@@ -163,7 +166,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelPairing() { pairJob?.cancel(); pairJob = null }
 
     // ---- login ----
-    fun checkServer(cb: (Boolean) -> Unit) { viewModelScope.launch { cb(api.health()) } }
+    fun checkServer(serverUrl: String = prefs.serverUrl, cb: (Boolean) -> Unit) {
+        viewModelScope.launch { cb(api.health(serverUrl)) }
+    }
 
     fun submitCookie(cookie: String) {
         if (_login.value.busy) return
@@ -185,7 +190,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resetLogin() { _login.value = LoginUi() }
 
     fun logout() {
+        cancelPairing()
+        loadJobs.values.forEach { it.cancel() }
+        loadJobs.clear()
+        app.player.stopAndClear()
         prefs.token = null
-        _home.value = UiState(); _library.value = UiState(); _search.value = UiState()
+        _home.value = UiState()
+        _library.value = UiState()
+        _search.value = UiState()
+        _playlists.value = UiState()
+        _collection.value = UiState()
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -77,12 +78,11 @@ fun HomeScreen(vm: MainViewModel, onOpen: (Item) -> Unit, onRelogin: () -> Unit,
         ModeChips(mode, vm::setMode)
         StateView(state, onRetry = vm::loadHome, onRelogin = onRelogin) { sections ->
             LazyColumn(Modifier.fillMaxSize()) {
-                items(sections) { sec ->
-                    val songs = sec.items.filter { it.type == "song" }
+                itemsIndexed(sections, key = { idx, sec -> "${idx}_${sec.title}" }) { secIdx, sec ->
                     Text(sec.title, style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        items(sec.items) { item ->
+                        itemsIndexed(sec.items, key = { i, item -> "${secIdx}_${i}_${item.id}" }) { _, item ->
                             ItemCard(item) {
                                 if (item.type == "song") app.player.playRadio(item)
                                 else onOpen(item)
@@ -133,12 +133,13 @@ fun LibraryScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
+    val mode by vm.mode.collectAsStateWithLifecycle()
     val downloads by app.downloads.items.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(tab) {
+    LaunchedEffect(tab, mode) {
         when (tab) {
             0 -> vm.loadPlaylists()
             1 -> if (library.data == null) vm.loadLibrary()
@@ -160,7 +161,7 @@ fun LibraryScreen(
                             Icon(Icons.Default.Add, null); Text("  New playlist")
                         }
                     }
-                    items(list) { p ->
+                    items(list, key = { it.id }) { p ->
                         Row(
                             Modifier.fillMaxWidth().clickable { onOpenLocal(p.id, p.name) }.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -189,7 +190,7 @@ fun LibraryScreen(
                             Icon(Icons.Default.PlayArrow, null); Text("  Play all")
                         }
                     }
-                    items(downloads) { item ->
+                    items(downloads, key = { it.id }) { item ->
                         ItemRow(item, onClick = { app.player.play(downloads, downloads.indexOf(item)) }, trailing = {
                             IconButton(onClick = { app.downloads.delete(item.id) }) { Icon(Icons.Default.Delete, "Remove") }
                         })

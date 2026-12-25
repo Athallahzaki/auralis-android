@@ -62,14 +62,19 @@ class Api(private val prefs: Prefs) {
         }
         .build()
 
-    private val downloadClient = client.newBuilder().readTimeout(180, TimeUnit.SECONDS).build()
+    /** Longer read timeout for streaming/downloading uncached tracks while the server transcodes. */
+    val streamClient: OkHttpClient = client.newBuilder().readTimeout(300, TimeUnit.SECONDS).build()
 
-    fun streamUrl(id: String) = "${prefs.serverUrl}/api/v1/stream/$id"
+    fun streamUrl(id: String) = "${prefs.serverUrl}/api/v1/stream/${enc(id)}"
 
     private suspend fun call(
-        method: String, path: String, body: JSONObject? = null, headers: Map<String, String> = emptyMap()
+        method: String,
+        path: String,
+        body: JSONObject? = null,
+        headers: Map<String, String> = emptyMap(),
+        baseUrl: String = prefs.serverUrl
     ): String = withContext(Dispatchers.IO) {
-        val rb = Request.Builder().url(prefs.serverUrl + path)
+        val rb = Request.Builder().url(baseUrl + path)
         headers.forEach { (k, v) -> rb.header(k, v) }
         val payload = body?.toString()?.toRequestBody("application/json".toMediaType())
         rb.method(method, payload ?: if (method == "POST" || method == "PUT") "".toRequestBody() else null)
@@ -85,7 +90,8 @@ class Api(private val prefs: Prefs) {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    suspend fun health(): Boolean = try { call("GET", "/healthz"); true } catch (e: Exception) { false }
+    suspend fun health(serverUrl: String = prefs.serverUrl): Boolean =
+        try { call("GET", "/healthz", baseUrl = serverUrl); true } catch (e: Exception) { false }
 
     // ---- auth ----
     private suspend fun register(cookie: String) {
@@ -111,8 +117,12 @@ class Api(private val prefs: Prefs) {
 
     // ---- YouTube Music ----
     suspend fun home() = parseSections(call("GET", "/api/v1/home?mode=${prefs.mode}"))
-    suspend fun search(q: String, songsOnly: Boolean) =
-        parseSections(call("GET", "/api/v1/search?mode=${prefs.mode}&q=${enc(q)}" + if (songsOnly) "&filter=only" else ""))
+    suspend fun search(q: String, songsOnly: Boolean): List<Section> {
+        val filterParam = if (songsOnly) {
+            "&filter=" + if (prefs.mode == "youtube") "videos" else "songs"
+        } else ""
+        return parseSections(call("GET", "/api/v1/search?mode=${prefs.mode}&q=${enc(q)}$filterParam"))
+    }
     suspend fun library() = parseSections(call("GET", "/api/v1/library/playlists?mode=${prefs.mode}"))
     suspend fun ytPlaylist(id: String) = parseSections(call("GET", "/api/v1/ytplaylist/${enc(id)}?mode=${prefs.mode}"))
 
@@ -148,8 +158,8 @@ class Api(private val prefs: Prefs) {
         parseSections(call("GET", "/api/v1/queue?mode=${prefs.mode}&videoId=${enc(videoId)}"))
             .flatMap { it.items }.filter { it.type == "song" }
 
-    suspend fun played(id: String) { call("POST", "/api/v1/played/$id") }
-    suspend fun prepare(id: String) { call("POST", "/api/v1/prepare/$id") }
+    suspend fun played(id: String) { call("POST", "/api/v1/played/${enc(id)}") }
+    suspend fun prepare(id: String) { call("POST", "/api/v1/prepare/${enc(id)}") }
 
     // ---- pair with a computer ----
     suspend fun pairStart(): PairInfo {
@@ -182,7 +192,7 @@ class Api(private val prefs: Prefs) {
             JSONObject().put("videoId", item.id).put("title", item.title).put("artist", item.artist))
     }
 
-    suspend fun removeTrack(pid: Long, videoId: String) { call("DELETE", "/api/v1/playlists/$pid/tracks/$videoId") }
+    suspend fun removeTrack(pid: Long, videoId: String) { call("DELETE", "/api/v1/playlists/$pid/tracks/${enc(videoId)}") }
 
     suspend fun addHistory(item: Item) {
         call("POST", "/api/v1/history",
@@ -191,8 +201,8 @@ class Api(private val prefs: Prefs) {
 
     // ---- offline download ----
     suspend fun downloadTo(id: String, dest: File) = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("${prefs.serverUrl}/api/v1/download/$id").build()
-        downloadClient.newCall(req).execute().use { resp ->
+        val req = Request.Builder().url("${prefs.serverUrl}/api/v1/download/${enc(id)}").build()
+        streamClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw ApiException(resp.code, "download failed (HTTP ${resp.code})")
             resp.body!!.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
         }

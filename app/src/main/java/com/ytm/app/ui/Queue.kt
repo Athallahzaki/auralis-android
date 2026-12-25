@@ -64,7 +64,7 @@ fun QueueScreen(vm: MainViewModel, onBack: () -> Unit) {
         if (ui.queue.isEmpty()) {
             Text("The queue is empty. Play something first.", Modifier.padding(24.dp))
         } else LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(ui.queue) { i, item ->
+            itemsIndexed(ui.queue, key = { i, item -> "${i}_${item.id}" }) { i, item ->
                 val current = i == ui.index
                 Row(
                     Modifier.fillMaxWidth()

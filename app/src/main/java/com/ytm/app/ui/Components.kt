@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -134,7 +135,7 @@ fun PlaylistPicker(vm: MainViewModel, onPick: (Long) -> Unit, onDismiss: () -> U
             val list = state.data.orEmpty()
             if (list.isEmpty()) Text(if (state.loading) "Loading…" else "No playlists yet. Create one in the Library tab.")
             else LazyColumn {
-                items(list) { p ->
+                items(list, key = { it.id }) { p ->
                     TextButton(onClick = { onPick(p.id) }, modifier = Modifier.fillMaxWidth()) {
                         Text(p.name, modifier = Modifier.fillMaxWidth())
                     }
@@ -171,13 +172,15 @@ fun LazyListScope.sectionRows(
     sections: List<Section>, vm: MainViewModel, onOpen: (Item) -> Unit, radio: Boolean = false,
     extras: ((Item) -> List<Pair<String, () -> Unit>>)? = null
 ) {
-    sections.forEach { sec ->
-        if (sec.title.isNotBlank()) item {
+    sections.forEachIndexed { secIdx, sec ->
+        if (sec.title.isNotBlank()) item(key = "hdr_${secIdx}_${sec.title}") {
             Text(sec.title, style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp))
         }
         val songs = sec.items.filter { it.type == "song" }
-        items(sec.items) { SongOrItemRow(it, songs, vm, onOpen, radio, extras) }
+        itemsIndexed(sec.items, key = { idx, item -> "${secIdx}_${idx}_${item.id}" }) { _, item ->
+            SongOrItemRow(item, songs, vm, onOpen, radio, extras)
+        }
     }
 }
 

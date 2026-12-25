@@ -70,13 +70,17 @@ fun SetupScreen(vm: MainViewModel, onWeb: () -> Unit, onPaste: () -> Unit, onPai
         var s = server.trim().trimEnd('/')
         if (s.isEmpty()) { err = "Enter your server address"; return }
         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://$s"
-        prefs.serverUrl = s
-        prefs.regKey = regKey.trim()
-        if (u.isNotEmpty()) prefs.username = u
         busy = true; err = null
-        vm.checkServer { ok ->
+        vm.checkServer(s) { ok ->
             busy = false
-            if (ok) next() else err = "Can't reach a server at $s"
+            if (ok) {
+                prefs.serverUrl = s
+                prefs.regKey = regKey.trim()
+                if (u.isNotEmpty()) prefs.username = u
+                next()
+            } else {
+                err = "Can't reach a server at $s"
+            }
         }
     }
 
@@ -118,6 +122,7 @@ fun WebLoginScreen(vm: MainViewModel, onBack: () -> Unit, onPaste: () -> Unit, o
     val login by vm.login.collectAsStateWithLifecycle()
     var captured by remember { mutableStateOf(false) }
     LaunchedEffect(login.done) { if (login.done) onDone() }
+    LaunchedEffect(login.error) { if (login.error != null) captured = false }
     BackHandler(onBack = onBack)
 
     Column(Modifier.fillMaxSize()) {
@@ -140,7 +145,6 @@ fun WebLoginScreen(vm: MainViewModel, onBack: () -> Unit, onPaste: () -> Unit, o
             modifier = Modifier.fillMaxSize(),
             factory = { c ->
                 val cm = CookieManager.getInstance()
-                cm.removeAllCookies(null)
                 cm.setAcceptCookie(true)
                 WebView(c).apply {
                     settings.javaScriptEnabled = true
@@ -158,7 +162,7 @@ fun WebLoginScreen(vm: MainViewModel, onBack: () -> Unit, onPaste: () -> Unit, o
                             }
                         }
                     }
-                    loadUrl(LOGIN_URL)
+                    cm.removeAllCookies { loadUrl(LOGIN_URL) }
                 }
             },
             onRelease = { it.destroy() }
