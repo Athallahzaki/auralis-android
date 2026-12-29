@@ -48,6 +48,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _login = MutableStateFlow(LoginUi())
     val login: StateFlow<LoginUi> = _login
 
+    private val _themeMode = MutableStateFlow(prefs.themeMode)
+    val themeMode: StateFlow<String> = _themeMode
+    private val _colorScheme = MutableStateFlow(prefs.colorScheme)
+    val colorScheme: StateFlow<String> = _colorScheme
+
+    private val _profile = MutableStateFlow(
+        UserProfile(prefs.username, prefs.displayName, prefs.email, prefs.avatarUrl.ifBlank { null })
+    )
+    val profile: StateFlow<UserProfile> = _profile
+
+    private val _searchHistory = MutableStateFlow(prefs.getSearchHistory())
+    val searchHistory: StateFlow<List<String>> = _searchHistory
+    private val _suggestions = MutableStateFlow<List<String>>(emptyList())
+    val suggestions: StateFlow<List<String>> = _suggestions
+    private var suggestJob: Job? = null
+
     /** One-shot snackbar message. */
     val message = MutableStateFlow<String?>(null)
 
@@ -80,8 +96,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadPlaylists() = load(_playlists) { api.playlists() }
 
     fun search(q: String, songsOnly: Boolean) {
-        if (q.isBlank()) return
-        load(_search) { api.search(q.trim(), songsOnly) }
+        val trimmed = q.trim()
+        if (trimmed.isBlank()) return
+        _searchHistory.value = prefs.addSearchHistory(trimmed)
+        load(_search) { api.search(trimmed, songsOnly) }
+    }
+
+    fun fetchSuggestions(q: String) {
+        suggestJob?.cancel()
+        val trimmed = q.trim()
+        if (trimmed.isEmpty()) {
+            _suggestions.value = emptyList()
+            return
+        }
+        suggestJob = viewModelScope.launch {
+            delay(220)
+            _suggestions.value = runCatching { api.searchSuggestions(trimmed) }.getOrDefault(emptyList())
+        }
+    }
+
+    fun clearSuggestions() {
+        suggestJob?.cancel()
+        _suggestions.value = emptyList()
+    }
+
+    fun removeSearchHistory(q: String) {
+        _searchHistory.value = prefs.removeSearchHistory(q)
+    }
+
+    fun clearSearchHistory() {
+        _searchHistory.value = prefs.clearSearchHistory()
+    }
+
+    fun loadProfile() {
+        if (!prefs.loggedIn) return
+        viewModelScope.launch {
+            runCatching { api.me() }.onSuccess { _profile.value = it }
+        }
+    }
+
+    fun updateUsername(newName: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val saved = api.updateUsername(newName)
+                _profile.value = _profile.value.copy(username = saved)
+                message.value = "Username updated"
+                onDone(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message.value = e.message ?: "Failed to update username"
+                onDone(false)
+            }
+        }
+    }
+
+    fun setThemeMode(mode: String) {
+        prefs.themeMode = mode
+        _themeMode.value = mode
+    }
+
+    fun setColorScheme(scheme: String) {
+        prefs.colorScheme = scheme
+        _colorScheme.value = scheme
     }
 
     fun loadCollection(kind: String, id: String, title: String, seedVideoId: String? = null) {
@@ -197,6 +274,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadJobs.clear()
         app.player.stopAndClear()
         prefs.token = null
+        prefs.username = ""
+        prefs.clearProfile()
+        _profile.value = UserProfile("")
         if (!oldToken.isNullOrEmpty()) {
             viewModelScope.launch { runCatching { api.logout(oldToken) } }
         }

@@ -39,6 +39,13 @@ data class PlaylistInfo(val id: Long, val name: String, val trackCount: Int)
 
 data class PairInfo(val code: String, val secret: String, val url: String)
 
+data class UserProfile(
+    val username: String,
+    val displayName: String = "",
+    val email: String = "",
+    val avatarUrl: String? = null
+)
+
 class ApiException(val code: Int, message: String) : IOException(message)
 
 private fun JSONObject.toItem() = Item(
@@ -118,7 +125,6 @@ class Api(private val prefs: Prefs) {
         }
         val headers = if (prefs.regKey.isNotEmpty()) mapOf("X-Registration-Key" to prefs.regKey) else emptyMap()
         val body = JSONObject().put("cookie", cookie)
-        if (prefs.username.isNotBlank()) body.put("username", prefs.username)
         val res = JSONObject(call("POST", "/api/v1/auth/google", body, headers))
         prefs.token = res.getString("token")
         res.optString("username").takeIf { it.isNotBlank() }?.let { prefs.username = it }
@@ -128,6 +134,28 @@ class Api(private val prefs: Prefs) {
         call("POST", "/api/v1/auth/logout", headers = mapOf("Authorization" to "Bearer $token"))
     }
 
+    suspend fun me(): UserProfile {
+        val o = JSONObject(call("GET", "/api/v1/auth/me"))
+        val p = UserProfile(
+            username = o.optString("username", prefs.username),
+            displayName = o.optString("displayName"),
+            email = o.optString("email"),
+            avatarUrl = o.optString("avatarUrl").ifEmpty { null }
+        )
+        if (p.username.isNotBlank()) prefs.username = p.username
+        prefs.displayName = p.displayName
+        prefs.email = p.email
+        prefs.avatarUrl = p.avatarUrl.orEmpty()
+        return p
+    }
+
+    suspend fun updateUsername(newUsername: String): String {
+        val o = JSONObject(call("PUT", "/api/v1/auth/username", JSONObject().put("username", newUsername.trim())))
+        val saved = o.optString("username", newUsername.trim())
+        prefs.username = saved
+        return saved
+    }
+
     // ---- YouTube Music ----
     suspend fun home() = parseSections(call("GET", "/api/v1/home?mode=${prefs.mode}"))
     suspend fun search(q: String, songsOnly: Boolean): List<Section> {
@@ -135,6 +163,13 @@ class Api(private val prefs: Prefs) {
             "&filter=" + if (prefs.mode == "youtube") "videos" else "songs"
         } else ""
         return parseSections(call("GET", "/api/v1/search?mode=${prefs.mode}&q=${enc(q)}$filterParam"))
+    }
+
+    suspend fun searchSuggestions(q: String): List<String> {
+        if (q.isBlank()) return emptyList()
+        val arr = JSONObject(call("GET", "/api/v1/search/suggestions?mode=${prefs.mode}&q=${enc(q.trim())}"))
+            .optJSONArray("suggestions") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
     }
     suspend fun library() = parseSections(call("GET", "/api/v1/library/playlists?mode=${prefs.mode}"))
     suspend fun ytPlaylist(id: String, seedVideoId: String? = null): QueuePage {

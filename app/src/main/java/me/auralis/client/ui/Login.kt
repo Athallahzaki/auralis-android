@@ -52,21 +52,16 @@ private const val CHROME_UA =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/126.0.0.0 Mobile Safari/537.36"
 
-private val USERNAME_RE = Regex("^[A-Za-z0-9_.-]{2,32}$")
-
 @Composable
 fun SetupScreen(vm: MainViewModel, onWeb: () -> Unit, onPaste: () -> Unit, onPair: () -> Unit) {
     val prefs = vm.prefs
     val relogin = prefs.loggedIn
     var server by remember { mutableStateOf(prefs.serverUrl) }
     var regKey by remember { mutableStateOf(prefs.regKey) }
-    var user by remember { mutableStateOf(prefs.username) }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
     fun proceed(next: () -> Unit) {
-        val u = user.trim()
-        if (!relogin && u.isNotEmpty() && !USERNAME_RE.matches(u)) { err = "Username: 2-32 letters, digits, _ . -"; return }
         var s = server.trim().trimEnd('/')
         if (s.isEmpty()) { err = "Enter your server address"; return }
         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://$s"
@@ -76,7 +71,6 @@ fun SetupScreen(vm: MainViewModel, onWeb: () -> Unit, onPaste: () -> Unit, onPai
             if (ok) {
                 prefs.serverUrl = s
                 prefs.regKey = regKey.trim()
-                if (u.isNotEmpty()) prefs.username = u
                 next()
             } else {
                 err = "Can't reach a server at $s"
@@ -97,8 +91,6 @@ fun SetupScreen(vm: MainViewModel, onWeb: () -> Unit, onPaste: () -> Unit, onPai
         OutlinedTextField(server, { server = it }, label = { Text("Server address") },
             placeholder = { Text("http://192.168.1.10:8080") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         if (!relogin) {
-            OutlinedTextField(user, { user = it }, label = { Text("Username (optional, auto from Google)") },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(regKey, { regKey = it }, label = { Text("Registration key (if the server requires one)") },
                 singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         }

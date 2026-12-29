@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,7 +43,9 @@ import me.auralis.client.ui.NowPlayingScreen
 import me.auralis.client.ui.PairLoginScreen
 import me.auralis.client.ui.PasteLoginScreen
 import me.auralis.client.ui.QueueScreen
-import me.auralis.client.ui.SearchScreen
+import me.auralis.client.ui.SearchInputScreen
+import me.auralis.client.ui.SearchResultsScreen
+import me.auralis.client.ui.SettingsScreen
 import me.auralis.client.ui.SetupScreen
 import me.auralis.client.ui.WebLoginScreen
 import me.auralis.client.ui.YtmTheme
@@ -51,18 +53,28 @@ import me.auralis.client.ui.YtmTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { YtmTheme { AppRoot() } }
+        setContent {
+            val vm: MainViewModel = viewModel()
+            val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+            val colorScheme by vm.colorScheme.collectAsStateWithLifecycle()
+            YtmTheme(themeMode = themeMode, colorSchemeKey = colorScheme) {
+                AppRoot(vm)
+            }
+        }
     }
 }
 
 private val tabs = listOf(
     Triple("home", "Home", Icons.Default.Home),
-    Triple("search", "Search", Icons.Default.Search),
-    Triple("library", "Library", Icons.Default.LibraryMusic)
+    Triple("library", "Library", Icons.Default.LibraryMusic),
+    Triple("settings", "Settings", Icons.Default.Settings)
 )
 
 fun collectionRoute(kind: String, id: String, title: String, seedVideoId: String? = null) =
     "collection/$kind/${Uri.encode(id)}?title=${Uri.encode(title)}&seed=${Uri.encode(seedVideoId.orEmpty())}"
+
+fun searchInputRoute(query: String = "") = "search_input?q=${Uri.encode(query)}"
+fun searchResultsRoute(query: String) = "search_results?q=${Uri.encode(query)}"
 
 @Composable
 fun AppRoot(vm: MainViewModel = viewModel()) {
@@ -82,22 +94,26 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     }
 
     val isTab = route in tabs.map { it.first }
-    val showBars = isTab || route?.startsWith("collection") == true
+    val isSearchResults = route?.startsWith("search_results") == true
+    val showBottomNav = isTab || isSearchResults
+    val showMiniPlayer = showBottomNav || route?.startsWith("collection") == true
 
     fun goHomeAfterLogin() {
         vm.resetLogin()
+        vm.loadProfile()
         nav.navigate("home") { popUpTo(nav.graph.id) { inclusive = true } }
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (showBars) Column {
+            if (showMiniPlayer) Column {
                 MiniPlayer(app.player) { nav.navigate("now") }
-                if (isTab) NavigationBar {
+                if (showBottomNav) NavigationBar {
                     tabs.forEach { (r, label, icon) ->
+                        val selected = route == r || (r == "home" && isSearchResults)
                         NavigationBarItem(
-                            selected = route == r,
+                            selected = selected,
                             onClick = {
                                 nav.navigate(r) {
                                     popUpTo("home") { saveState = true }
@@ -135,20 +151,59 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             }
             composable("queue") { QueueScreen(vm, onBack = { nav.popBackStack() }) }
             composable("home") {
-                HomeScreen(vm, onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
-                    onRelogin = { nav.navigate("setup") }, onLogout = {
-                        vm.logout(); nav.navigate("setup") { popUpTo(nav.graph.id) { inclusive = true } }
-                    })
+                HomeScreen(
+                    vm,
+                    onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
+                    onSearch = { nav.navigate(searchInputRoute()) },
+                    onRelogin = { nav.navigate("setup") }
+                )
             }
-            composable("search") {
-                SearchScreen(vm, onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
-                    onRelogin = { nav.navigate("setup") })
+            composable(
+                "search_input?q={q}",
+                arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })
+            ) { e ->
+                SearchInputScreen(
+                    vm,
+                    initialQuery = e.arguments?.getString("q").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                    onSubmit = { q ->
+                        nav.navigate(searchResultsRoute(q)) {
+                            popUpTo("home") { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+            composable(
+                "search_results?q={q}",
+                arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })
+            ) { e ->
+                SearchResultsScreen(
+                    vm,
+                    query = e.arguments?.getString("q").orEmpty(),
+                    onBack = { nav.popBackStack("home", inclusive = false) },
+                    onEditQuery = { q -> nav.navigate(searchInputRoute(q)) },
+                    onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
+                    onRelogin = { nav.navigate("setup") }
+                )
             }
             composable("library") {
-                LibraryScreen(vm,
+                LibraryScreen(
+                    vm,
                     onOpenYt = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
                     onOpenLocal = { id, name -> nav.navigate(collectionRoute("local", id.toString(), name)) },
-                    onRelogin = { nav.navigate("setup") })
+                    onRelogin = { nav.navigate("setup") }
+                )
+            }
+            composable("settings") {
+                SettingsScreen(
+                    vm,
+                    onRelogin = { nav.navigate("setup") },
+                    onLogout = {
+                        vm.logout()
+                        nav.navigate("setup") { popUpTo(nav.graph.id) { inclusive = true } }
+                    }
+                )
             }
             composable(
                 "collection/{kind}/{id}?title={title}&seed={seed}",
