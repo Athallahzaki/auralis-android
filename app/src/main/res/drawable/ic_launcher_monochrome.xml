@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Monochrome layer for Android 13+ Material You themed icons -->
+    <group
+        android:translateX="14.32"
+        android:translateY="15.25"
+        android:scaleX="0.155"
+        android:scaleY="0.155">
+
+        <path
+            android:pathData="M116,336 A164,164 0 0,1 140,144 M396,336 A164,164 0 0,0 372,144"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="12"
+            android:strokeLineCap="round" />
+
+        <path
+            android:pathData="M152,384 L240,132 C246,115 266,115 272,132 L360,384"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="34"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <path
+            android:pathData="M244,222 L282,244 C287,247 287,254 282,257 L244,279 C239,282 233,278.5 233,272.5 L233,228.5 C233,222.5 239,219 244,222 Z"
+            android:fillColor="#FF000000" />
+
+        <path
+            android:pathData="M192,312 C218,294 236,330 260,312 C282,296 298,318 320,308"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="16"
+            android:strokeLineCap="round" />
+
+        <path
+            android:pathData="M227,352 L227,374 M246,340 L246,376 M265,346 L265,374 M284,355 L284,372"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="11"
+            android:strokeLineCap="round" />
+    </group>
+</vector>
