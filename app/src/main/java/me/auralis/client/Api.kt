@@ -11,6 +11,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private val TYPE_WORDS = setOf("Song", "Video", "Album", "Single", "EP", "Playlist", "Artist")
@@ -21,7 +22,8 @@ data class Item(
     val title: String,
     val subtitle: String = "",
     val thumb: String? = null,
-    val duration: Int = 0 // seconds, 0 = unknown
+    val duration: Int = 0, // seconds, 0 = unknown
+    val seedVideoId: String? = null
 ) {
     val thumbUrl: String? get() = thumb ?: if (type == "song") "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
     /** Subtitles look like "Song • Artist • Album"; pick the artist-ish part. */
@@ -30,6 +32,9 @@ data class Item(
 }
 
 data class Section(val title: String, val items: List<Item>)
+data class QueuePage(val sections: List<Section>, val continuation: String? = null) {
+    val songs: List<Item> get() = sections.flatMap { it.items }.filter { it.type == "song" }
+}
 data class PlaylistInfo(val id: Long, val name: String, val trackCount: Int)
 
 data class PairInfo(val code: String, val secret: String, val url: String)
@@ -38,7 +43,8 @@ class ApiException(val code: Int, message: String) : IOException(message)
 
 private fun JSONObject.toItem() = Item(
     optString("type"), optString("id"), optString("title"), optString("subtitle"),
-    optString("thumbnail").ifEmpty { null }, optInt("duration")
+    optString("thumbnail").ifEmpty { null }, optInt("duration"),
+    optString("seedVideoId").ifEmpty { null }
 )
 
 private fun parseSections(text: String): List<Section> {
@@ -57,7 +63,12 @@ class Api(private val prefs: Prefs) {
         .readTimeout(60, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val b = chain.request().newBuilder()
-            prefs.token?.let { b.header("Authorization", "Bearer $it") }
+            if (chain.request().header("Authorization") == null) {
+                prefs.token?.let { b.header("Authorization", "Bearer $it") }
+            }
+            val loc = Locale.getDefault()
+            loc.language.takeIf { it.isNotBlank() }?.let { b.header("X-YT-HL", it) }
+            loc.country.takeIf { it.isNotBlank() }?.let { b.header("X-YT-GL", it) }
             chain.proceed(b.build())
         }
         .build()
@@ -94,14 +105,7 @@ class Api(private val prefs: Prefs) {
         try { call("GET", "/healthz", baseUrl = serverUrl); true } catch (e: Exception) { false }
 
     // ---- auth ----
-    private suspend fun register(cookie: String) {
-        val headers = if (prefs.regKey.isNotEmpty()) mapOf("X-Registration-Key" to prefs.regKey) else emptyMap()
-        val res = call("POST", "/api/v1/auth/register",
-            JSONObject().put("username", prefs.username).put("cookie", cookie), headers)
-        prefs.token = JSONObject(res).getString("token")
-    }
-
-    /** First login registers a user; later logins (expired cookie) just refresh the cookie. */
+    /** Signs in (or registers) via the verified Google/YouTube account behind [cookie]. */
     suspend fun login(cookie: String) {
         if (prefs.loggedIn) {
             try {
@@ -112,7 +116,16 @@ class Api(private val prefs: Prefs) {
                 prefs.token = null // server doesn't know this token anymore
             }
         }
-        register(cookie)
+        val headers = if (prefs.regKey.isNotEmpty()) mapOf("X-Registration-Key" to prefs.regKey) else emptyMap()
+        val body = JSONObject().put("cookie", cookie)
+        if (prefs.username.isNotBlank()) body.put("username", prefs.username)
+        val res = JSONObject(call("POST", "/api/v1/auth/google", body, headers))
+        prefs.token = res.getString("token")
+        res.optString("username").takeIf { it.isNotBlank() }?.let { prefs.username = it }
+    }
+
+    suspend fun logout(token: String) {
+        call("POST", "/api/v1/auth/logout", headers = mapOf("Authorization" to "Bearer $token"))
     }
 
     // ---- YouTube Music ----
@@ -124,7 +137,12 @@ class Api(private val prefs: Prefs) {
         return parseSections(call("GET", "/api/v1/search?mode=${prefs.mode}&q=${enc(q)}$filterParam"))
     }
     suspend fun library() = parseSections(call("GET", "/api/v1/library/playlists?mode=${prefs.mode}"))
-    suspend fun ytPlaylist(id: String) = parseSections(call("GET", "/api/v1/ytplaylist/${enc(id)}?mode=${prefs.mode}"))
+    suspend fun ytPlaylist(id: String, seedVideoId: String? = null): QueuePage {
+        val seed = seedVideoId?.takeIf { it.isNotBlank() }?.let { "&videoId=${enc(it)}" }.orEmpty()
+        val text = call("GET", "/api/v1/ytplaylist/${enc(id)}?mode=${prefs.mode}$seed")
+        val cont = JSONObject(text).optString("continuation").ifEmpty { null }
+        return QueuePage(parseSections(text), cont)
+    }
 
     // ---- local playlists ----
     suspend fun playlists(): List<PlaylistInfo> {
@@ -154,9 +172,24 @@ class Api(private val prefs: Prefs) {
     }
 
     // ---- auto-mix, play tracking, prefetch ----
-    suspend fun radio(videoId: String): List<Item> =
-        parseSections(call("GET", "/api/v1/queue?mode=${prefs.mode}&videoId=${enc(videoId)}"))
-            .flatMap { it.items }.filter { it.type == "song" }
+    suspend fun radioPage(
+        videoId: String? = null,
+        playlistId: String? = null,
+        continuation: String? = null
+    ): QueuePage {
+        val params = mutableListOf("mode=${prefs.mode}")
+        if (!continuation.isNullOrBlank()) {
+            params += "continuation=${enc(continuation)}"
+        } else {
+            if (!videoId.isNullOrBlank()) params += "videoId=${enc(videoId)}"
+            if (!playlistId.isNullOrBlank()) params += "playlistId=${enc(playlistId)}"
+        }
+        val text = call("GET", "/api/v1/queue?${params.joinToString("&")}")
+        val cont = JSONObject(text).optString("continuation").ifEmpty { null }
+        return QueuePage(parseSections(text), cont)
+    }
+
+    suspend fun radio(videoId: String): List<Item> = radioPage(videoId = videoId).songs
 
     suspend fun played(id: String) { call("POST", "/api/v1/played/${enc(id)}") }
     suspend fun prepare(id: String) { call("POST", "/api/v1/prepare/${enc(id)}") }
@@ -173,6 +206,7 @@ class Api(private val prefs: Prefs) {
         val o = JSONObject(call("GET", "/api/v1/pair/status?code=${enc(info.code)}&secret=${enc(info.secret)}"))
         if (o.getString("status") != "done") return false
         o.optString("token").takeIf { it.isNotEmpty() }?.let { prefs.token = it }
+        o.optString("username").takeIf { it.isNotEmpty() }?.let { prefs.username = it }
         return true
     }
     suspend fun deletePlaylist(id: Long) { call("DELETE", "/api/v1/playlists/$id") }

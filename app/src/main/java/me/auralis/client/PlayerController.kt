@@ -26,13 +26,16 @@ data class PlayerUi(
     val shuffle: Boolean = false,
     val repeat: Int = Player.REPEAT_MODE_OFF,
     val queue: List<Item> = emptyList(),
-    val index: Int = -1
+    val index: Int = -1,
+    val autoAddQueue: Boolean = true,
+    val maxQueueSize: Int = 50
 )
 
 /** UI-side handle to the playback service (MediaController). */
 class PlayerController(
     private val ctx: Context,
     private val api: Api,
+    private val prefs: Prefs,
     private val isLocal: (String) -> Boolean
 ) {
     private var controller: MediaController? = null
@@ -40,11 +43,13 @@ class PlayerController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainExec = ContextCompat.getMainExecutor(ctx)
 
-    private val _ui = MutableStateFlow(PlayerUi())
+    private val _ui = MutableStateFlow(PlayerUi(autoAddQueue = prefs.autoAddQueue, maxQueueSize = prefs.maxQueueSize))
     val ui: StateFlow<PlayerUi> = _ui
 
     private var activeMediaId: String? = null
     private var activeDurationMs: Long = 0L
+    private var queueContinuation: String? = null
+    @Volatile private var fetchingMore: Boolean = false
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -52,6 +57,7 @@ class PlayerController(
             activeDurationMs = mediaItem?.mediaMetadata?.durationMs ?: 0L
             sync()
             prefetchNext()
+            maybeAutoExtendQueue()
             mediaItem?.toItem()?.let { item -> scope.launch { runCatching { api.addHistory(item) } } }
         }
 
@@ -147,8 +153,79 @@ class PlayerController(
             shuffle = c.shuffleModeEnabled,
             repeat = c.repeatMode,
             queue = (0 until n).map { c.getMediaItemAt(it).toItem() },
-            index = if (n == 0) -1 else c.currentMediaItemIndex
+            index = if (n == 0) -1 else c.currentMediaItemIndex,
+            autoAddQueue = prefs.autoAddQueue,
+            maxQueueSize = prefs.maxQueueSize
         )
+    }
+
+    private fun trimQueueToMax(c: MediaController) {
+        if (!prefs.autoAddQueue) return
+        val max = prefs.maxQueueSize.coerceAtLeast(10)
+        // Drop oldest items from the front (FIFO) without ever removing the currently playing track.
+        while (c.mediaItemCount > max && c.currentMediaItemIndex > 0) {
+            c.removeMediaItem(0)
+        }
+    }
+
+    private fun maybeAutoExtendQueue() {
+        if (!prefs.autoAddQueue || fetchingMore) return
+        val c = controller ?: return
+        val count = c.mediaItemCount
+        if (count == 0) return
+        val remaining = count - 1 - c.currentMediaItemIndex
+        if (remaining > 3) return
+        val lastId = c.getMediaItemAt(count - 1).mediaId
+        val cont = queueContinuation
+        fetchingMore = true
+        scope.launch {
+            try {
+                var page = if (!cont.isNullOrBlank()) {
+                    runCatching { api.radioPage(continuation = cont) }.getOrNull()
+                } else null
+                if (page == null || page.songs.isEmpty()) {
+                    page = runCatching { api.radioPage(videoId = lastId) }.getOrNull()
+                }
+                if (page == null) return@launch
+                val incoming = page.songs
+                val nextCont = page.continuation
+                mainExec.execute {
+                    val ctrl = controller ?: return@execute
+                    if (!prefs.autoAddQueue || ctrl.mediaItemCount == 0) return@execute
+                    queueContinuation = nextCont
+                    val existing = (0 until ctrl.mediaItemCount).map { ctrl.getMediaItemAt(it).mediaId }.toHashSet()
+                    val fresh = incoming.filter { it.id !in existing }
+                    if (fresh.isNotEmpty()) {
+                        ctrl.addMediaItems(fresh.map { it.toMediaItem() })
+                        trimQueueToMax(ctrl)
+                        prefetchNext()
+                    }
+                }
+            } finally {
+                fetchingMore = false
+            }
+        }
+    }
+
+    fun setAutoAddQueue(enabled: Boolean) {
+        prefs.autoAddQueue = enabled
+        if (controller != null) {
+            sync()
+            if (enabled) maybeAutoExtendQueue()
+        } else {
+            _ui.value = _ui.value.copy(autoAddQueue = enabled)
+        }
+    }
+
+    fun setMaxQueueSize(limit: Int) {
+        prefs.maxQueueSize = limit
+        val c = controller
+        if (c != null) {
+            trimQueueToMax(c)
+            sync()
+        } else {
+            _ui.value = _ui.value.copy(maxQueueSize = prefs.maxQueueSize)
+        }
     }
 
     private fun withController(block: (MediaController) -> Unit) {
@@ -157,24 +234,34 @@ class PlayerController(
     }
 
     /** Replace the queue with [items] (playlist / album / mix) and start at [startIndex]. */
-    fun play(items: List<Item>, startIndex: Int) {
+    fun play(items: List<Item>, startIndex: Int, continuation: String? = null) {
         if (items.isEmpty()) return
         withController { c ->
+            queueContinuation = continuation
             c.setMediaItems(items.map { it.toMediaItem() }, startIndex.coerceIn(0, items.size - 1), 0L)
+            trimQueueToMax(c)
             c.prepare()
             c.play()
+            maybeAutoExtendQueue()
         }
     }
 
     /** Play one track right away, then fill the queue with an auto-mix of similar tracks. */
     fun playRadio(item: Item) {
-        play(listOf(item), 0)
+        play(listOf(item), 0, continuation = null)
         scope.launch {
-            val more = runCatching { api.radio(item.id) }.getOrNull().orEmpty().filter { it.id != item.id }
-            if (more.isEmpty()) return@launch
+            val page = runCatching { api.radioPage(videoId = item.id) }.getOrNull() ?: return@launch
+            val more = page.songs.filter { it.id != item.id }
             mainExec.execute {
                 withController { c ->
-                    if (c.currentMediaItem?.mediaId == item.id) c.addMediaItems(more.map { it.toMediaItem() })
+                    if (c.currentMediaItem?.mediaId == item.id) {
+                        queueContinuation = page.continuation
+                        if (more.isNotEmpty()) {
+                            c.addMediaItems(more.map { it.toMediaItem() })
+                            trimQueueToMax(c)
+                            prefetchNext()
+                        }
+                    }
                 }
             }
         }
@@ -208,6 +295,7 @@ class PlayerController(
     }
 
     fun stopAndClear() = withController {
+        queueContinuation = null
         it.stop()
         it.clearMediaItems()
     }

@@ -50,5 +50,13 @@ class Prefs(context: Context) {
         get() = sp.getString("token", null)
         set(v) { sp.edit().apply { if (v == null) remove("token") else putString("token", v) }.apply() }
 
+    var autoAddQueue: Boolean
+        get() = sp.getBoolean("autoAddQueue", true)
+        set(v) { sp.edit().putBoolean("autoAddQueue", v).apply() }
+
+    var maxQueueSize: Int
+        get() = sp.getInt("maxQueueSize", 50).coerceIn(10, 500)
+        set(v) { sp.edit().putInt("maxQueueSize", v.coerceIn(10, 500)).apply() }
+
     val loggedIn: Boolean get() = !token.isNullOrEmpty()
 }

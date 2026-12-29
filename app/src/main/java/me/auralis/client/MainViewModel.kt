@@ -19,7 +19,7 @@ data class UiState<T>(
     val expired: Boolean = false
 )
 
-data class CollectionData(val title: String, val sections: List<Section>)
+data class CollectionData(val title: String, val sections: List<Section>, val continuation: String? = null)
 data class PairUi(val code: String? = null, val url: String? = null, val error: String? = null)
 data class LoginUi(val busy: Boolean = false, val error: String? = null, val done: Boolean = false)
 
@@ -84,13 +84,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         load(_search) { api.search(q.trim(), songsOnly) }
     }
 
-    fun loadCollection(kind: String, id: String, title: String) {
+    fun loadCollection(kind: String, id: String, title: String, seedVideoId: String? = null) {
         load(_collection, keepOld = false) {
             if (kind == "local") {
                 val (name, tracks) = api.playlist(id.toLong())
                 CollectionData(name, listOf(Section("", tracks)))
             } else {
-                CollectionData(title, api.ytPlaylist(id))
+                val page = api.ytPlaylist(id, seedVideoId)
+                CollectionData(title, page.sections, page.continuation)
             }
         }
     }
@@ -190,11 +191,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resetLogin() { _login.value = LoginUi() }
 
     fun logout() {
+        val oldToken = prefs.token
         cancelPairing()
         loadJobs.values.forEach { it.cancel() }
         loadJobs.clear()
         app.player.stopAndClear()
         prefs.token = null
+        if (!oldToken.isNullOrEmpty()) {
+            viewModelScope.launch { runCatching { api.logout(oldToken) } }
+        }
         _home.value = UiState()
         _library.value = UiState()
         _search.value = UiState()

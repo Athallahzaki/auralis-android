@@ -66,7 +66,7 @@ fun SetupScreen(vm: MainViewModel, onWeb: () -> Unit, onPaste: () -> Unit, onPai
 
     fun proceed(next: () -> Unit) {
         val u = user.trim()
-        if (!relogin && !USERNAME_RE.matches(u)) { err = "Username: 2-32 letters, digits, _ . -"; return }
+        if (!relogin && u.isNotEmpty() && !USERNAME_RE.matches(u)) { err = "Username: 2-32 letters, digits, _ . -"; return }
         var s = server.trim().trimEnd('/')
         if (s.isEmpty()) { err = "Enter your server address"; return }
         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://$s"
@@ -97,7 +97,7 @@ fun SetupScreen(vm: MainViewModel, onWeb: () -> Unit, onPaste: () -> Unit, onPai
         OutlinedTextField(server, { server = it }, label = { Text("Server address") },
             placeholder = { Text("http://192.168.1.10:8080") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         if (!relogin) {
-            OutlinedTextField(user, { user = it }, label = { Text("Username (your choice)") },
+            OutlinedTextField(user, { user = it }, label = { Text("Username (optional, auto from Google)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(regKey, { regKey = it }, label = { Text("Registration key (if the server requires one)") },
                 singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())

@@ -14,14 +14,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -61,6 +64,23 @@ fun QueueScreen(vm: MainViewModel, onBack: () -> Unit) {
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             actions = { TextButton(onClick = { saving = true }, enabled = ui.queue.isNotEmpty()) { Text("Save") } }
         )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Auto-add", style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = ui.autoAddQueue, onCheckedChange = { player.setAutoAddQueue(it) })
+            if (ui.autoAddQueue) {
+                val limits = listOf(25, 50, 100)
+                val nextLimit = limits[(limits.indexOf(ui.maxQueueSize) + 1) % limits.size]
+                FilterChip(
+                    selected = true,
+                    onClick = { player.setMaxQueueSize(nextLimit) },
+                    label = { Text("Max ${ui.maxQueueSize}") }
+                )
+            }
+        }
         if (ui.queue.isEmpty()) {
             Text("The queue is empty. Play something first.", Modifier.padding(24.dp))
         } else LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {

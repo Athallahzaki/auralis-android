@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.auralis.client.App
@@ -224,29 +225,35 @@ fun LibraryScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionScreen(
-    vm: MainViewModel, kind: String, id: String, title: String,
+    vm: MainViewModel, kind: String, id: String, title: String, seedVideoId: String? = null,
     onBack: () -> Unit, onOpen: (Item) -> Unit, onRelogin: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as App
     val state by vm.collection.collectAsStateWithLifecycle()
-    LaunchedEffect(kind, id) { vm.loadCollection(kind, id, title) }
+    LaunchedEffect(kind, id, seedVideoId) { vm.loadCollection(kind, id, title, seedVideoId) }
     val songs = state.data?.sections?.flatMap { it.items }?.filter { it.type == "song" }.orEmpty()
     val localId = if (kind == "local") id.toLongOrNull() else null
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(state.data?.title?.ifBlank { null } ?: title.ifBlank { "Playlist" }) },
+            title = {
+                Text(
+                    state.data?.title?.ifBlank { null } ?: title.ifBlank { "Playlist" },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             actions = {
                 if (songs.isNotEmpty()) {
-                    IconButton(onClick = { app.player.play(songs, 0) }) { Icon(Icons.Default.PlayArrow, "Play all") }
+                    IconButton(onClick = { app.player.play(songs, 0, state.data?.continuation) }) { Icon(Icons.Default.PlayArrow, "Play all") }
                     IconButton(onClick = { app.downloads.downloadAll(songs); vm.message.value = "Downloading ${songs.size} tracks…" }) {
                         Icon(Icons.Default.Download, "Download all")
                     }
                 }
             }
         )
-        StateView(state, onRetry = { vm.loadCollection(kind, id, title) }, onRelogin = onRelogin) { c ->
+        StateView(state, onRetry = { vm.loadCollection(kind, id, title, seedVideoId) }, onRelogin = onRelogin) { c ->
             LazyColumn(Modifier.fillMaxSize()) {
                 sectionRows(c.sections, vm, onOpen, extras = localId?.let { pid ->
                     { item: Item ->

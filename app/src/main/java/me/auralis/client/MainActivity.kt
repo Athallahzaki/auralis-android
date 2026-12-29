@@ -61,8 +61,8 @@ private val tabs = listOf(
     Triple("library", "Library", Icons.Default.LibraryMusic)
 )
 
-fun collectionRoute(kind: String, id: String, title: String) =
-    "collection/$kind/${Uri.encode(id)}?title=${Uri.encode(title)}"
+fun collectionRoute(kind: String, id: String, title: String, seedVideoId: String? = null) =
+    "collection/$kind/${Uri.encode(id)}?title=${Uri.encode(title)}&seed=${Uri.encode(seedVideoId.orEmpty())}"
 
 @Composable
 fun AppRoot(vm: MainViewModel = viewModel()) {
@@ -135,27 +135,28 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             }
             composable("queue") { QueueScreen(vm, onBack = { nav.popBackStack() }) }
             composable("home") {
-                HomeScreen(vm, onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title)) },
+                HomeScreen(vm, onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
                     onRelogin = { nav.navigate("setup") }, onLogout = {
                         vm.logout(); nav.navigate("setup") { popUpTo(nav.graph.id) { inclusive = true } }
                     })
             }
             composable("search") {
-                SearchScreen(vm, onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title)) },
+                SearchScreen(vm, onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
                     onRelogin = { nav.navigate("setup") })
             }
             composable("library") {
                 LibraryScreen(vm,
-                    onOpenYt = { nav.navigate(collectionRoute("yt", it.id, it.title)) },
+                    onOpenYt = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
                     onOpenLocal = { id, name -> nav.navigate(collectionRoute("local", id.toString(), name)) },
                     onRelogin = { nav.navigate("setup") })
             }
             composable(
-                "collection/{kind}/{id}?title={title}",
+                "collection/{kind}/{id}?title={title}&seed={seed}",
                 arguments = listOf(
                     navArgument("kind") { type = NavType.StringType },
                     navArgument("id") { type = NavType.StringType },
-                    navArgument("title") { type = NavType.StringType; defaultValue = "" }
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("seed") { type = NavType.StringType; defaultValue = "" }
                 )
             ) { e ->
                 CollectionScreen(
@@ -163,8 +164,9 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                     kind = e.arguments?.getString("kind").orEmpty(),
                     id = e.arguments?.getString("id").orEmpty(),
                     title = e.arguments?.getString("title").orEmpty(),
+                    seedVideoId = e.arguments?.getString("seed")?.ifBlank { null },
                     onBack = { nav.popBackStack() },
-                    onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title)) },
+                    onOpen = { nav.navigate(collectionRoute("yt", it.id, it.title, it.seedVideoId)) },
                     onRelogin = { nav.navigate("setup") }
                 )
             }
